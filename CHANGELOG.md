@@ -10,6 +10,8 @@ All notable changes to this project will be documented in this file.
   so requests takes the one of the netrc file, as before 1.0.9.
 - The list of known routes is found without `setuptools`: `pkg_resources`,
   the fallback for Python 3.8, is no longer used.
+- `getfiles` no longer ends with `ZeroDivisionError` when all files were
+  downloaded within one step of the clock, as happens on Windows.
 
 ### CI
 - Python 3.8 and 3.9 are tested on Ubuntu 24.04, because the newer image has
