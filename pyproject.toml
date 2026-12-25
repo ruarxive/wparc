@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wparc"
-version = "1.0.9"
+version = "1.0.10"
 description = "WordPress API Crawler and Backup Tool"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -71,7 +71,14 @@ Issues = "https://github.com/ruarxive/wparc/issues"
 wparc = "wparc.__main__:main"
 
 [tool.setuptools]
-packages = ["wparc", "wparc.cmds", "wparc.wpapi", "wparc.data"]
+packages = [
+    "wparc",
+    "wparc.cmds",
+    "wparc.data",
+    "wparc.wpapi",
+    "wparc.wpapi.index",
+    "wparc.wpapi.warc",
+]
 
 [tool.setuptools.package-data]
 wparc = ["data/*.yml"]

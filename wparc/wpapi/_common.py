@@ -23,15 +23,20 @@ Contents
 - :data:`DEFAULT_POOL_SIZE` / :data:`DEFAULT_RETRY_TOTAL` /
   :data:`DEFAULT_RETRY_BACKOFF` — connection-pool defaults.
 - :func:`make_session` — factory that builds a connection-pooled session.
+- :func:`with_retries` — repeats a request whose connection broke off.
 - :func:`get_ssl_warning_context` — returns the right context manager
   based on the ``verify_ssl`` flag.
 """
 import contextlib
+import logging
+import time
 from types import MappingProxyType as _MappingProxyType
-from typing import Any, Iterator, Literal, Mapping, Optional
+from typing import Any, Callable, Iterator, Literal, Mapping, Optional, TypeVar
 
 import requests
 import urllib3
+
+T = TypeVar("T")
 
 # ---- HTTP defaults -----------------------------------------------------------
 
@@ -188,6 +193,34 @@ def tqdm(iterable: Optional[Any] = None, **kwargs: Any) -> Any:
     if _tqdm_real is None:
         return _TqdmFallback(iterable=iterable, **kwargs)
     return _tqdm_real(iterable=iterable, **kwargs)
+
+
+# ---- Broken connections ------------------------------------------------------
+
+CONNECTION_ATTEMPTS: int = 5
+"""Attempts of a request whose connection breaks off."""
+
+
+def with_retries(action: Callable[[], T], url: str, attempts: int = CONNECTION_ATTEMPTS) -> T:
+    """Run ``action`` again when the connection to ``url`` broke off.
+
+    Some servers reset a part of the connections; one reset must not end a whole dump. An
+    HTTP error is an answer and is not repeated here, nor is a certificate that fails the
+    check: it fails again. The last error is raised as it is.
+    """
+    for attempt in range(1, attempts):
+        try:
+            return action()
+        except (
+            requests.exceptions.ConnectionError,
+            requests.exceptions.ChunkedEncodingError,
+        ) as e:
+            if "CERTIFICATE_VERIFY_FAILED" in str(e):
+                raise
+            backoff = min(2**attempt * 0.25, 8.0)
+            logging.warning(f"Retry {attempt}/{attempts} for {url} in {backoff:.1f}s: {e}")
+            time.sleep(backoff)
+    return action()
 
 
 # ---- urllib3 SSL-warning helpers --------------------------------------------

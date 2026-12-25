@@ -7,6 +7,7 @@ progress-bar or SSL-warning helper must obtain it from this module so
 that future changes (e.g. swapping the User-Agent) happen in one place.
 """
 import pytest
+import requests
 
 from wparc.wpapi import _common
 
@@ -91,6 +92,52 @@ class TestGetSslWarningContext:
         # And its generator function must point at urllib3_warnings_suppressed.
         with ctx:
             pass  # no exception
+
+
+class TestWithRetries:
+    """A server that resets connections gets the request again (opendata.am)."""
+
+    URL = "https://example.com/wp-json/"
+
+    def _action(self, *results):
+        calls = []
+
+        def action():
+            result = results[len(calls)]
+            calls.append(result)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        return action, calls
+
+    def test_a_reset_connection_is_tried_again(self):
+        reset = requests.exceptions.ConnectionError("Connection reset by peer")
+        eof = requests.exceptions.SSLError("SSLEOFError(8, 'UNEXPECTED_EOF_WHILE_READING')")
+        cut = requests.exceptions.ChunkedEncodingError("IncompleteRead")
+        action, calls = self._action(reset, eof, cut, "answer")
+        assert _common.with_retries(action, self.URL) == "answer"
+        assert len(calls) == 4
+
+    def test_the_last_error_is_raised(self):
+        errors = [requests.exceptions.ConnectionError(str(n)) for n in range(1, 4)]
+        action, calls = self._action(*errors)
+        with pytest.raises(requests.exceptions.ConnectionError, match="3"):
+            _common.with_retries(action, self.URL, attempts=3)
+        assert len(calls) == 3
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            requests.exceptions.SSLError("[SSL: CERTIFICATE_VERIFY_FAILED] expired"),
+            requests.exceptions.HTTPError("404 Client Error"),
+        ],
+    )
+    def test_an_answer_and_a_bad_certificate_are_final(self, error):
+        action, calls = self._action(error)
+        with pytest.raises(type(error)):
+            _common.with_retries(action, self.URL)
+        assert len(calls) == 1
 
 
 class TestUrllib3WarningsSuppressed:

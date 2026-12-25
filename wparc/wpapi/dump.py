@@ -5,12 +5,13 @@ WordPress API data dump module.
 Provides functions to dump WordPress API route data to JSONL/JSON files
 and orchestrate full data collection.
 """
+import hashlib
 import json
 import logging
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Dict, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
 
@@ -21,12 +22,15 @@ from ._common import (
     TQDM_AVAILABLE,
     get_ssl_warning_context,
     tqdm,
+    with_retries,
 )
 from .routes import get_self_url
 
 # Local module-level configuration -------------------------------------------------
 WP_DEFAULT_PAGESIZE = 100
 RETRY_COUNT = 5
+MAX_UNCOUNTED_PAGES = 1000
+"""Pages read from a route that does not say how many it has (no ``X-WP-TotalPages``)."""
 
 # Backwards-compatible re-exports so existing imports of these names from
 # ``wparc.wpapi.dump`` (e.g. ``from wparc.wpapi.dump import TQDM_AVAILABLE``,
@@ -39,6 +43,32 @@ def _rate_limit_sleep(delay: float) -> None:
     """Sleep ``delay`` seconds when rate-limiting is requested."""
     if delay > 0:
         time.sleep(delay)
+
+
+class _RepeatedPages:
+    """Notices that a route without ``X-WP-TotalPages`` answers with what it already gave.
+
+    Some plugins register a list route with ``page`` and ``per_page`` and then ignore them:
+    Polylang gives the full list at ``/pll/v1/languages`` for every page, so an empty page,
+    the usual end of a list, never comes. A page is a repeat when all its records were
+    seen before, or when it has the ids of the previous page in the same order (records may
+    hold a value that is new in every answer, such as a nonce).
+    """
+
+    def __init__(self) -> None:
+        self._seen: Set[bytes] = set()
+        self._previous_ids: Optional[List[Any]] = None
+
+    def is_repeat(self, rows: List[Any]) -> bool:
+        ids = [row.get("id") if isinstance(row, dict) else None for row in rows]
+        same_ids = None not in ids and ids == self._previous_ids
+        self._previous_ids = ids
+        digests = {
+            hashlib.sha256(json.dumps(row, sort_keys=True).encode("utf8")).digest() for row in rows
+        }
+        nothing_new = digests <= self._seen
+        self._seen |= digests
+        return same_ids or nothing_new
 
 
 def dump_route_list(
@@ -55,6 +85,10 @@ def dump_route_list(
 ) -> bool:
     """
     Dump paginated route data to JSONL file.
+
+    The route ends at the page count of ``X-WP-TotalPages``. Without that header it ends at
+    an empty page, at a page that repeats what was already read, or after
+    :data:`MAX_UNCOUNTED_PAGES` pages.
 
     Args:
         url: Base URL for the route
@@ -77,6 +111,7 @@ def dump_route_list(
     outdata = []
     total_pages = None
     total_records = None
+    repeated = _RepeatedPages()
 
     while True:
         page += 1
@@ -157,8 +192,13 @@ def dump_route_list(
             logging.debug(" - extracted %d records" % (len(data)))
             if len(data) == 0:
                 break
-            else:
-                outdata.extend(data)
+            if not total_pages and repeated.is_repeat(data):
+                logging.info(
+                    "Page %d of %s repeats earlier records: the route ignores paging"
+                    % (page, route)
+                )
+                break
+            outdata.extend(data)
         else:
             logging.warning(f"Unexpected response type: {type(data)}")
             break
@@ -168,6 +208,12 @@ def dump_route_list(
 
         # Break if we've reached the total number of pages
         if total_pages and page >= total_pages:
+            break
+        if not total_pages and page >= MAX_UNCOUNTED_PAGES:
+            logging.error(
+                "Error processing route %s: stopped after %d pages, the route does not say "
+                "how many it has" % (route, page)
+            )
             break
 
     # Summary logging
@@ -238,13 +284,16 @@ def dump_route_dict(
     outfile = os.path.join(filepath, route.strip("/").replace("/", "_") + ".json")
     try:
         with get_ssl_warning_context(verify_ssl):
-            resp = requests.get(
+            resp = with_retries(
+                lambda: requests.get(
+                    url,
+                    headers=REQUEST_HEADER,
+                    timeout=timeout,
+                    verify=verify_ssl,
+                    auth=auth,
+                    proxies=({"http": proxy, "https": proxy} if proxy else None),
+                ),
                 url,
-                headers=REQUEST_HEADER,
-                timeout=timeout,
-                verify=verify_ssl,
-                auth=auth,
-                proxies=({"http": proxy, "https": proxy} if proxy else None),
             )
         resp.raise_for_status()
         if resp.status_code == 200:
@@ -383,13 +432,16 @@ def collect_data(
 
     try:
         with get_ssl_warning_context(verify_ssl):
-            wptext = requests.get(
+            wptext = with_retries(
+                lambda: requests.get(
+                    url,
+                    headers=REQUEST_HEADER,
+                    timeout=timeout,
+                    verify=verify_ssl,
+                    auth=auth,
+                    proxies={"http": proxy, "https": proxy} if proxy else None,
+                ),
                 url,
-                headers=REQUEST_HEADER,
-                timeout=timeout,
-                verify=verify_ssl,
-                auth=auth,
-                proxies={"http": proxy, "https": proxy} if proxy else None,
             )
         wptext.raise_for_status()
         wpjson = wptext.json()
@@ -571,9 +623,11 @@ def collect_data(
 
 def _run_dump_route_list(**kwargs) -> bool:
     """Worker entry point: dump a paginated list route."""
+    logging.info("Dump objects route %s" % (kwargs["route"]))
     return dump_route_list(**kwargs)
 
 
 def _run_dump_route_dict(**kwargs) -> bool:
     """Worker entry point: dump a single-dict route."""
+    logging.info("Dump dict route %s" % (kwargs["route"]))
     return dump_route_dict(**kwargs)
