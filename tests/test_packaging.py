@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """The wheel must hold every package: 1.0.9 was released without ``wparc.wpapi.index``."""
+
 import re
 from pathlib import Path
 
