@@ -15,11 +15,11 @@ maintainers.
   December 2025 audit that produced Phases 1–7 of the
   post-1.0.8 roadmap:
 
-  - [Code analysis](code-analysis.md)
-  - [Improvement suggestions](improvement-suggestions.md)
-  - [Improvement examples](improvement-examples.md)
-  - [Quick fixes](quick-fixes.md)
-  - [Review summary](review-summary.md)
+  - [Code analysis](../dev-history/CODE_ANALYSIS.md)
+  - [Improvement suggestions](../dev-history/IMPROVEMENT_SUGGESTIONS.md)
+  - [Improvement examples](../dev-history/IMPROVEMENT_EXAMPLES.md)
+  - [Quick fixes](../dev-history/QUICK_FIXES.md)
+  - [Review summary](../dev-history/REVIEW_SUMMARY.md)
 
   These are historical artefacts. Their items have all been worked
   through and the resulting changes are documented in

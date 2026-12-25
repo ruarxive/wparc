@@ -24,7 +24,7 @@ import gzip
 import json
 import logging
 import os
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 DEFAULT_FILENAME = "dump.warc.gz"
 DEFAULT_DATA_SUBDIR = "data"
@@ -124,7 +124,7 @@ def export_warc(
     data_subdir: str = DEFAULT_DATA_SUBDIR,
     jsonl_ext: str = DEFAULT_JSONL_EXT,
     compress: bool = True,
-) -> Dict[str, int]:
+) -> Dict[str, Any]:
     """Export all ``*.jsonl`` files under ``<domain>/<data_subdir>/`` to WARC.
 
     Args:

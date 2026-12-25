@@ -8,7 +8,7 @@ It also exposes a thin ``HttpOptions`` dataclass for Phase-4 options
 (auth, proxy, rate-limit) so the CLI can pass them through uniformly.
 """
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 from ..wpapi.crawler import (
     analyze_routes,
@@ -95,7 +95,7 @@ class Project:
             timeout=timeout,
             page_size=page_size,
             retry_count=retry_count,
-            auth=(self.username, self.password),
+            auth=self.auth,
             proxy=self.proxy,
             rate_limit_delay=self.rate_limit_delay,
             workers=workers,
@@ -155,7 +155,7 @@ class Project:
             force_https=https,
             verify_ssl=verify,
             timeout=timeout,
-            auth=(self.username, self.password),
+            auth=self.auth,
             proxy=self.proxy,
             rate_limit_delay=self.rate_limit_delay,
         )
@@ -187,7 +187,7 @@ class Project:
             force_https=https,
             verify_ssl=verify,
             timeout=timeout,
-            auth=(self.username, self.password),
+            auth=self.auth,
             proxy=self.proxy,
             rate_limit_delay=self.rate_limit_delay,
         )
@@ -205,7 +205,7 @@ class Project:
                 base_url,
                 verify_ssl=verify,
                 timeout=timeout,
-                auth=(self.username, self.password),
+                auth=self.auth,
                 proxy=self.proxy,
                 rate_limit_delay=self.rate_limit_delay,
             )
@@ -228,6 +228,17 @@ class Project:
     @property
     def password(self) -> Optional[str]:
         return self.http_options.password
+
+    @property
+    def auth(self) -> Optional[Tuple[str, str]]:
+        """HTTP Basic Auth for ``requests``, or None without a user.
+
+        ``(None, None)`` is not "no auth": requests sends it as the login
+        ``None:None`` and does not look into the netrc file.
+        """
+        if self.username is None:
+            return None
+        return (self.username, self.password or "")
 
     @property
     def proxy(self) -> Optional[str]:

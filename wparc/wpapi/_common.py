@@ -28,7 +28,7 @@ Contents
 """
 import contextlib
 from types import MappingProxyType as _MappingProxyType
-from typing import Any, Iterator, Optional
+from typing import Any, Iterator, Literal, Mapping, Optional
 
 import requests
 import urllib3
@@ -62,16 +62,13 @@ and ``download.py``. Some WordPress sites filter requests by UA, so this
 must remain a stable identifier.
 """
 
-REQUEST_HEADER: dict = {"User-Agent": USER_AGENT}
+REQUEST_HEADER: Mapping[str, str] = _MappingProxyType({"User-Agent": USER_AGENT})
 """Pre-built headers dict, suitable for ``requests.get(headers=...)``.
 
 A frozen ``MappingProxyType`` view is used at runtime so accidental
 mutation in any wpapi module raises ``TypeError`` instead of silently
-silently affecting every other module that imports this constant.
+affecting every other module that imports this constant.
 """
-
-# Wrap in MappingProxyType to make accidental mutation fail loudly.
-REQUEST_HEADER = _MappingProxyType(REQUEST_HEADER)
 
 
 def make_session(
@@ -162,7 +159,7 @@ class _TqdmFallback:
     def __enter__(self) -> "_TqdmFallback":
         return self
 
-    def __exit__(self, *args: Any) -> bool:
+    def __exit__(self, *args: Any) -> Literal[False]:
         return False
 
     def __iter__(self) -> Iterator[Any]:

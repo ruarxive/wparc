@@ -1,7 +1,7 @@
 tox
 pytest
 pytest-cov
-black
+black<26  # each major version has a new style; raise it together with a reformat
 flake8
 mypy
 types-PyYAML

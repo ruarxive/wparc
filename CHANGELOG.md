@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.0.10 (unreleased)
+
+### Fixed
+- Without `--user`, every request sent the login `None:None`, and a login in
+  the netrc file was ignored. Such requests now have no login of their own,
+  so requests takes the one of the netrc file, as before 1.0.9.
+- The list of known routes is found without `setuptools`: `pkg_resources`,
+  the fallback for Python 3.8, is no longer used.
+- `getfiles` no longer ends with `ZeroDivisionError` when all files were
+  downloaded within one step of the clock, as happens on Windows.
+
+### CI
+- Python 3.8 and 3.9 are tested on Ubuntu 24.04, because the newer image has
+  no builds of them, and one failed combination no longer cancels the others.
+- A failed upload to Codecov no longer fails the tests.
+- Fixed the type errors that mypy reports and the links to the pages of
+  `docs/dev-history/`; black is kept below version 26, which has a new style.
+
 ## 1.0.9 (2026-10-05)
 
 ### Added

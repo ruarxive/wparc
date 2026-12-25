@@ -276,7 +276,7 @@ def collect_files(
     logging.info(f"  Skipped (already exists): {skipped}")
     logging.info(f"  Failed: {failed}")
     logging.info(f"  Time elapsed: {format_duration(elapsed)}")
-    if downloaded > 0:
+    if downloaded > 0 and elapsed > 0:  # the clock of Windows has steps of about 15 ms
         logging.info(f"  Average speed: {downloaded / elapsed:.2f} files/sec")
     logging.info("=" * 60)
 
