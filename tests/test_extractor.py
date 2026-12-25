@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from wparc.cmds.extractor import Project
+from wparc.cmds.extractor import HttpOptions, Project
 from wparc.exceptions import DomainValidationError
 
 
@@ -44,7 +44,7 @@ class TestProjectDump:
             timeout=120,
             page_size=50,
             retry_count=3,
-            auth=(None, None),
+            auth=None,
             proxy=None,
             rate_limit_delay=0.0,
             workers=1,
@@ -109,7 +109,7 @@ class TestProjectPing:
             force_https=True,
             verify_ssl=True,
             timeout=10,
-            auth=(None, None),
+            auth=None,
             proxy=None,
             rate_limit_delay=0.0,
         )
@@ -193,3 +193,20 @@ class TestProjectAnalyze:
         # base_url passed to test_unknown_routes must use http://
         args = mock_test.call_args.args
         assert args[2] == "http://example.com/wp-json"
+
+
+class TestProjectAuth:
+    """``(None, None)`` would be sent as the login ``None:None``."""
+
+    def test_no_user_is_no_auth(self):
+        assert Project().auth is None
+        assert Project(http_options=HttpOptions(password="pw")).auth is None
+
+    def test_user_and_password(self):
+        assert Project(http_options=HttpOptions(username="user", password="pw")).auth == (
+            "user",
+            "pw",
+        )
+
+    def test_user_without_a_password(self):
+        assert Project(http_options=HttpOptions(username="user")).auth == ("user", "")

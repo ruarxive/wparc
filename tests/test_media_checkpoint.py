@@ -43,13 +43,10 @@ class TestSaveCheckpoint:
         assert sorted(data["downloaded_files"]) == ["/a", "/b"]
 
     def test_save_failure_raises_checkpoint_error(self, tmp_path):
-        # Make the parent directory read-only to provoke OSError on write.
-        tmp_path.chmod(0o500)
-        try:
-            with pytest.raises(CheckpointError):
-                media.save_checkpoint(str(tmp_path), {"/a"})
-        finally:
-            tmp_path.chmod(0o700)
+        # A folder that is not there fails on every system and for every user;
+        # a read-only one does not stop Windows or root.
+        with pytest.raises(CheckpointError):
+            media.save_checkpoint(str(tmp_path / "missing"), {"/a"})
 
 
 class TestDownloadFileTaskWrapsExceptions:
@@ -100,3 +97,19 @@ class TestCollectFilesSurfacesCheckpointError:
         # Stats are still returned; the failure is logged.
         assert stats["downloaded"] >= 0
         mock_save.assert_called_once()
+
+
+class TestCollectFilesInNoTime:
+    """A download within one step of the clock must not divide by zero."""
+
+    @patch("wparc.wpapi.media.time.time", return_value=1000.0)
+    @patch("wparc.wpapi.media.read_media_urls", return_value=["http://example.com/a.jpg"])
+    @patch("wparc.wpapi.media.get_file")
+    def test_no_time_elapsed(self, mock_get_file, _mock_read, _mock_time, tmp_path):
+        (tmp_path / "data").mkdir()
+        (tmp_path / "data" / "wp_v2_media.jsonl").write_text("{}\n", encoding="utf-8")
+        mock_get_file.return_value = ("http://example.com/a.jpg", True, None)
+
+        stats = media.collect_files(domain=str(tmp_path), workers=1, resume=False)
+
+        assert stats["downloaded"] == 1

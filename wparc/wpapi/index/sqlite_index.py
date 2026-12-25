@@ -15,7 +15,7 @@ import json
 import logging
 import os
 import sqlite3
-from typing import Dict, Iterable, Optional
+from typing import Any, Dict, Iterable, Optional
 
 DEFAULT_DB_FILENAME = "index.sqlite3"
 DEFAULT_DATA_SUBDIR = "data"
@@ -102,7 +102,7 @@ def build_index(
     db_filename: str = DEFAULT_DB_FILENAME,
     data_subdir: str = DEFAULT_DATA_SUBDIR,
     jsonl_ext: str = DEFAULT_JSONL_EXT,
-) -> Dict[str, int]:
+) -> Dict[str, Any]:
     """Index all ``*jsonl`` files under ``<domain>/<data_subdir>/``.
 
     Args:

@@ -72,20 +72,6 @@ def handle_cli_errors(func: F) -> F:
     return wrapper  # type: ignore[return-value]
 
 
-def _common_options(f: F) -> F:
-    """Decorator: adds the HTTP options shared by ``ping``/``dump``/``analyze``.
-
-    Centralising them avoids four near-identical option blocks.
-    """
-
-    @functools.wraps(f)
-    def wrapper(*args, **kwargs):
-        return f(*args, **kwargs)
-
-    wrapper.__defaults__ = getattr(f, "__defaults__", ())
-    return wrapper  # type: ignore[return-value]
-
-
 @app.command()
 @handle_cli_errors
 def ping(
