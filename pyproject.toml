@@ -43,7 +43,7 @@ dev = [
     "pytest",
     "tox",
     "pytest-cov",
-    "black",
+    "black<26",
     "flake8",
     "mypy",
     "types-PyYAML",

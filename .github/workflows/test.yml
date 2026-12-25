@@ -11,15 +11,20 @@ jobs:
     name: pytest (${{ matrix.os }}, py ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     strategy:
+      # One broken combination must not hide the results of the others.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ['3.8', '3.9', '3.10', '3.11', '3.12']
+        python-version: ['3.9', '3.10', '3.11', '3.12']
         exclude:
-          # Exclude some combinations to speed up CI
-          - os: windows-latest
+          # ubuntu-latest (26.04) has no builds of Python 3.8 and 3.9
+          - os: ubuntu-latest
+            python-version: '3.9'
+        include:
+          - os: ubuntu-24.04
             python-version: '3.8'
-          - os: macos-latest
-            python-version: '3.8'
+          - os: ubuntu-24.04
+            python-version: '3.9'
 
     steps:
     - uses: actions/checkout@v4
@@ -56,9 +61,11 @@ jobs:
         coverage report --fail-under=75
 
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v3
+      uses: codecov/codecov-action@v7
+      # The tests have passed by now: a failed upload must not fail the job.
+      continue-on-error: true
       with:
-        file: ./coverage.xml
+        files: ./coverage.xml
         flags: unittests
         name: codecov-umbrella
         fail_ci_if_error: false
