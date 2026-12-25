@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## 1.0.10 (unreleased)
+## 1.0.10 (2026-12-25)
 
 ### Fixed
 - `wparc dump` no longer reads one route forever. A route that ignores
