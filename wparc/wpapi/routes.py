@@ -20,6 +20,7 @@ from ._common import (
     TQDM_AVAILABLE,
     get_ssl_warning_context,
     tqdm,
+    with_retries,
 )
 from .resources import get_resource_filename
 
@@ -117,13 +118,16 @@ def ping(
 
     try:
         with get_ssl_warning_context(verify_ssl):
-            wptext = requests.get(
+            wptext = with_retries(
+                lambda: requests.get(
+                    url,
+                    headers=REQUEST_HEADER,
+                    timeout=timeout,
+                    verify=verify_ssl,
+                    auth=auth,
+                    proxies=_proxies(proxy),
+                ),
                 url,
-                headers=REQUEST_HEADER,
-                timeout=timeout,
-                verify=verify_ssl,
-                auth=auth,
-                proxies=_proxies(proxy),
             )
         wptext.raise_for_status()
 
@@ -190,13 +194,16 @@ def analyze_routes(
     # Fetch routes from WordPress API
     try:
         with get_ssl_warning_context(verify_ssl):
-            wptext = requests.get(
+            wptext = with_retries(
+                lambda: requests.get(
+                    url,
+                    headers=REQUEST_HEADER,
+                    timeout=timeout,
+                    verify=verify_ssl,
+                    auth=auth,
+                    proxies=_proxies(proxy),
+                ),
                 url,
-                headers=REQUEST_HEADER,
-                timeout=timeout,
-                verify=verify_ssl,
-                auth=auth,
-                proxies=_proxies(proxy),
             )
         wptext.raise_for_status()
         wpjson = wptext.json()

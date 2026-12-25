@@ -367,6 +367,84 @@ class TestDumpRouteListNewOptions:
         mock_sleep.assert_any_call(0.5)
 
 
+def _response(rows, headers=None, status=200):
+    resp = Mock(json=lambda: rows)
+    resp.status_code = status
+    resp.headers = headers or {}
+    resp.raise_for_status = Mock()
+    return resp
+
+
+class TestRoutesWithoutPageCount:
+    """Routes without ``X-WP-TotalPages`` may ignore ``page`` (Polylang ``/pll/v1/languages``)."""
+
+    ROUTE = "/pll/v1/languages"
+
+    def _dump(self, tmp_path):
+        ok = dump.dump_route_list(
+            url="http://example.com/wp-json/pll/v1/languages",
+            route=self.ROUTE,
+            filepath=str(tmp_path),
+            timeout=10,
+            page_size=100,
+            retry_count=1,
+        )
+        text = (tmp_path / "pll_v1_languages.jsonl").read_text(encoding="utf8")
+        return ok, [json.loads(line) for line in text.splitlines()]
+
+    @patch("wparc.wpapi.dump.requests.get")
+    def test_same_list_for_every_page_ends_the_route(self, mock_get, tmp_path):
+        rows = [{"slug": "hy", "term_id": 18}, {"slug": "en", "term_id": 21}]
+        # one more answer than needed: a loop without an end fails instead of hanging
+        mock_get.side_effect = [_response(rows), _response(rows)]
+        ok, saved = self._dump(tmp_path)
+        assert ok is True
+        assert saved == rows
+        assert mock_get.call_count == 2
+
+    @patch("wparc.wpapi.dump.requests.get")
+    def test_same_ids_with_changing_fields_end_the_route(self, mock_get, tmp_path):
+        mock_get.side_effect = [
+            _response([{"id": 1, "nonce": "a"}, {"id": 2, "nonce": "b"}]),
+            _response([{"id": 1, "nonce": "c"}, {"id": 2, "nonce": "d"}]),
+        ]
+        ok, saved = self._dump(tmp_path)
+        assert ok is True
+        assert [row["nonce"] for row in saved] == ["a", "b"]
+
+    @patch("wparc.wpapi.dump.requests.get")
+    def test_real_pages_without_a_count_are_all_read(self, mock_get, tmp_path):
+        mock_get.side_effect = [
+            _response([{"id": 1}, {"id": 2}]),
+            _response([{"id": 2}, {"id": 3}]),  # a record moved to the next page meanwhile
+            _response([{"id": 4}]),
+            _response([]),
+        ]
+        ok, saved = self._dump(tmp_path)
+        assert ok is True
+        assert [row["id"] for row in saved] == [1, 2, 2, 3, 4]
+
+    @patch("wparc.wpapi.dump.requests.get")
+    def test_page_limit_stops_a_route_that_never_ends(
+        self, mock_get, tmp_path, monkeypatch, caplog
+    ):
+        monkeypatch.setattr(dump, "MAX_UNCOUNTED_PAGES", 3)
+        mock_get.side_effect = [_response([{"now": n}]) for n in range(4)]
+        with caplog.at_level("ERROR"):
+            ok, saved = self._dump(tmp_path)
+        assert ok is True
+        assert len(saved) == 3
+        assert f"Error processing route {self.ROUTE}: stopped after 3 pages" in caplog.text
+
+    @patch("wparc.wpapi.dump.requests.get")
+    def test_equal_pages_are_kept_when_the_site_counts_them(self, mock_get, tmp_path):
+        headers = {"X-WP-TotalPages": "2", "X-WP-Total": "2"}
+        mock_get.side_effect = [_response([{"n": 1}], headers), _response([{"n": 1}], headers)]
+        ok, saved = self._dump(tmp_path)
+        assert ok is True
+        assert saved == [{"n": 1}, {"n": 1}]
+
+
 class TestDumpRouteDict:
     """``dump_route_dict`` saves a single non-paginated endpoint to JSON."""
 
@@ -569,6 +647,19 @@ class TestCollectData:
         with patch("wparc.wpapi.dump.os.makedirs"):
             with pytest.raises(APIError):
                 dump.collect_data("example.com")
+
+
+class TestRouteLines:
+    """Every dumped route is named in the log, known or not: callers follow the progress by it."""
+
+    @patch("wparc.wpapi.dump.dump_route_dict", return_value=True)
+    @patch("wparc.wpapi.dump.dump_route_list", return_value=True)
+    def test_known_routes_are_named(self, _mock_list, _mock_dict, caplog):
+        with caplog.at_level("INFO"):
+            dump._run_dump_route_list(route="/wp/v2/posts")
+            dump._run_dump_route_dict(route="/wp/v2/types")
+        assert "Dump objects route /wp/v2/posts" in caplog.text
+        assert "Dump dict route /wp/v2/types" in caplog.text
 
 
 class TestParallelCollect:

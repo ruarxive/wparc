@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.0.10 (unreleased)
+
+### Fixed
+- `wparc dump` no longer reads one route forever. A route that ignores
+  `page` and sends no `X-WP-TotalPages`, such as `/pll/v1/languages` of
+  the Polylang plugin, answers every page with the same list, so the
+  empty page that ended the loop never came. Such a route now ends at
+  the first page that repeats what was already read. A route without a
+  page count that keeps giving new records is stopped after 1000 pages
+  with an error in the log.
+- The wheel holds `wparc.wpapi.index` and `wparc.wpapi.warc` again:
+  `wparc index`, `wparc warc` and `wparc dump --index` of an installed
+  1.0.9 failed with `ModuleNotFoundError`.
+- A connection that breaks off ("Connection reset by peer") is tried again,
+  up to 5 times, for the API index, `wparc ping`, routes without pages and
+  media files. One reset of the index request ended the whole dump before.
+- Known routes are named in the log as they are dumped ("Dump objects
+  route ..."), as they were before 1.0.9.
+
 ## 1.0.9 (2026-10-05)
 
 ### Added

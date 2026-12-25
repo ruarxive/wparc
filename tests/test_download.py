@@ -95,6 +95,25 @@ class TestGetFilePartialCleanup:
         assert not target.exists(), "partial file should be cleaned up"
 
 
+class TestGetFileRetries:
+    @patch("wparc.wpapi.download.requests.get")
+    def test_a_broken_download_starts_again(self, mock_get, tmp_path):
+        """The second attempt writes the file from its start, not after the broken part."""
+
+        def broken(chunk_size):
+            yield b"half"
+            raise requests.exceptions.ConnectionError("Connection reset by peer")
+
+        mock_get.side_effect = [
+            Mock(iter_content=broken),
+            Mock(iter_content=lambda chunk_size: iter([b"half", b"-whole"])),
+        ]
+        target = tmp_path / "file.jpg"
+        result = download.get_file(url="https://example.com/file.jpg", filename=str(target))
+        assert result == ("https://example.com/file.jpg", True, None)
+        assert target.read_bytes() == b"half-whole"
+
+
 class TestRemovePartial:
     """Tests for the private ``_remove_partial`` helper."""
 

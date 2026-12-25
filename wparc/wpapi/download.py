@@ -22,6 +22,7 @@ from ._common import (
     REQUEST_HEADER,
     get_ssl_warning_context,
     urllib3_warnings_suppressed,
+    with_retries,
 )
 
 
@@ -38,6 +39,23 @@ def _remove_partial(filepath: str) -> None:
     except OSError:
         # Best-effort cleanup; never raise from cleanup.
         pass
+
+
+def _download(url: str, filename: str, verify_ssl: bool) -> None:
+    """One attempt: request ``url`` and write the body, from its start, to ``filename``."""
+    with get_ssl_warning_context(verify_ssl):
+        page = requests.get(
+            url,
+            headers=REQUEST_HEADER,
+            stream=True,
+            verify=verify_ssl,
+            timeout=DEFAULT_TIMEOUT,
+        )
+    page.raise_for_status()
+    with open(filename, "wb") as f:
+        for chunk in page.iter_content(chunk_size=DEFAULT_CHUNK_SIZE):
+            if chunk:
+                f.write(chunk)
 
 
 def get_file(
@@ -73,27 +91,7 @@ def get_file(
 
     if not aria2:
         try:
-            with get_ssl_warning_context(verify_ssl):
-                page = requests.get(
-                    url,
-                    headers=REQUEST_HEADER,
-                    stream=True,
-                    verify=verify_ssl,
-                    timeout=DEFAULT_TIMEOUT,
-                )
-            page.raise_for_status()
-
-            total_size = int(page.headers.get("content-length", 0))
-            downloaded = 0
-
-            with open(filename, "wb") as f:
-                for chunk in page.iter_content(chunk_size=DEFAULT_CHUNK_SIZE):
-                    if chunk:
-                        f.write(chunk)
-                        downloaded += len(chunk)
-                        if progress_bar and total_size > 0:
-                            # Update progress for individual file if provided
-                            pass  # Main progress bar handles this
+            with_retries(lambda: _download(url, filename, verify_ssl), url)
 
             if progress_bar is not None:
                 progress_bar.update(1)

@@ -7,6 +7,12 @@ import tempfile
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def no_retry_pauses(monkeypatch):
+    """Retries of a broken connection do not wait in tests."""
+    monkeypatch.setattr("wparc.wpapi._common.time.sleep", lambda seconds: None)
+
+
 @pytest.fixture
 def temp_dir():
     """Create a temporary directory for testing."""
